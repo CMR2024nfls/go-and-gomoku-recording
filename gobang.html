@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>五子棋记谱工具</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #2c2c2c; color: #e0e0e0; overflow: hidden; height: 100vh; }
+#app { display: flex; height: 100vh; width: 100vw; }
+#board-container { flex: 1; display: flex; align-items: center; justify-content: center; height: 100vh; background: #3a3020; min-width: 0; }
+#board-canvas { display: block; }
+#controls { width: 320px; min-width: 320px; background: #363636; border-left: 1px solid #555; display: flex; flex-direction: column; overflow-y: auto; padding: 12px 14px; gap: 6px; }
+#controls::-webkit-scrollbar { width: 6px; }
+#controls::-webkit-scrollbar-thumb { background: #666; border-radius: 3px; }
+.ctrl-group { background: #404040; border-radius: 6px; padding: 8px 10px; }
+.ctrl-group label { font-size: 12px; color: #aaa; display: block; margin-bottom: 3px; }
+.ctrl-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ctrl-row label { margin-bottom: 0; font-size: 12px; color: #ccc; }
+input[type="text"] { background: #505050; border: 1px solid #666; color: #e0e0e0; padding: 4px 6px; border-radius: 4px; font-size: 13px; width: 100%; }
+input[type="text"]:focus { outline: none; border-color: #8af; }
+.name-row { display: flex; gap: 8px; }
+.name-row > div { flex: 1; }
+.radio-group { display: flex; gap: 4px; flex-wrap: wrap; }
+.radio-group label { font-size: 12px; color: #ccc; display: flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 6px; border-radius: 4px; background: #4a4a4a; }
+.radio-group label:has(input:checked) { background: #5a7a9a; }
+.radio-group input[type="radio"] { accent-color: #8af; }
+.btn { padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; transition: background 0.15s; }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn-primary { background: #4a7aaa; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #5a8aba; }
+.btn-danger { background: #a44; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #c55; }
+.btn-success { background: #4a8a4a; color: #fff; }
+.btn-success:hover:not(:disabled) { background: #5a9a5a; }
+.btn-secondary { background: #555; color: #ddd; }
+.btn-secondary:hover:not(:disabled) { background: #666; }
+.btn-warning { background: #a80; color: #fff; }
+.btn-warning:hover:not(:disabled) { background: #c90; }
+.btn-sm { padding: 3px 8px; font-size: 11px; }
+.checkbox-row { display: flex; align-items: center; gap: 8px; }
+.checkbox-row input[type="checkbox"] { accent-color: #8af; width: 16px; height: 16px; cursor: pointer; }
+.progress-row { display: flex; align-items: center; gap: 8px; }
+.progress-row input[type="range"] { flex: 1; accent-color: #8af; }
+.move-info { font-size: 12px; color: #aaa; white-space: nowrap; }
+.nav-row { display: flex; gap: 6px; }
+.nav-row .btn { flex: 1; text-align: center; }
+.result-text { font-size: 13px; font-weight: bold; color: #fc6; margin-left: 6px; }
+#modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+#modal-overlay.hidden { display: none; }
+#modal-card { background: #444; border-radius: 10px; padding: 20px 24px; min-width: 360px; max-width: 90vw; max-height: 80vh; display: flex; flex-direction: column; }
+#modal-card h3 { margin-bottom: 12px; color: #eee; font-size: 16px; }
+#modal-body { flex: 1; overflow-y: auto; margin-bottom: 14px; }
+#modal-body textarea, #modal-body pre { width: 100%; background: #333; color: #ddd; border: 1px solid #666; border-radius: 4px; padding: 8px; font-family: Consolas, monospace; font-size: 12px; }
+#modal-body textarea { min-height: 180px; resize: vertical; }
+#modal-body pre { max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+#modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+#modal-actions .btn { min-width: 70px; }
+@media (max-width: 760px) {
+  #app { flex-direction: column; }
+  #board-container { height: 55vh; width: 100%; }
+  #controls { width: 100%; min-width: unset; max-height: 45vh; border-left: none; border-top: 1px solid #555; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="board-container">
+    <canvas id="board-canvas"></canvas>
+  </div>
+
+  <div id="controls">
+    <!-- Row 1: Player names -->
+    <div class="ctrl-group">
+      <div class="name-row">
+        <div><label>黑方</label><input type="text" id="black-name" value="Black"></div>
+        <div><label>白方</label><input type="text" id="white-name" value="White"></div>
+      </div>
+    </div>
+
+    <!-- Row 2: Board size -->
+    <div class="ctrl-group">
+      <label>棋盘大小</label>
+      <div class="radio-group" id="size-group">
+        <label><input type="radio" name="board-size" value="19"> 19路</label>
+        <label><input type="radio" name="board-size" value="15" checked> 15路</label>
+        <label><input type="radio" name="board-size" value="13"> 13路</label>
+        <label><input type="radio" name="board-size" value="9"> 9路</label>
+      </div>
+    </div>
+
+    <!-- Row 3: Display mode -->
+    <div class="ctrl-group">
+      <label>手数显示模式</label>
+      <div class="radio-group" id="display-group">
+        <label><input type="radio" name="display-mode" value="A" checked> 棋子显示手数，最后一手红色</label>
+        <label><input type="radio" name="display-mode" value="B"> 仅最后一手显示手数</label>
+        <label><input type="radio" name="display-mode" value="C"> 仅最后一手标注红色三角形</label>
+      </div>
+    </div>
+
+    <!-- Row 4: Trial mode -->
+    <div class="ctrl-group">
+      <div class="checkbox-row">
+        <input type="checkbox" id="trial-toggle">
+        <label for="trial-toggle">试下</label>
+      </div>
+      <div class="ctrl-row" style="margin-top:4px;">
+        <button class="btn btn-secondary btn-sm" id="trial-prev" disabled>试下上一手</button>
+        <button class="btn btn-secondary btn-sm" id="trial-next" disabled>试下下一手</button>
+      </div>
+    </div>
+
+    <!-- Row 5: Game operations -->
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <button class="btn btn-secondary btn-sm" id="btn-pass">停一手</button>
+        <button class="btn btn-secondary btn-sm" id="btn-undo">悔棋</button>
+      </div>
+    </div>
+
+    <!-- Row 6: Game lifecycle -->
+    <div class="ctrl-group">
+      <div class="ctrl-row">
+        <button class="btn btn-warning btn-sm" id="btn-draw">和棋</button>
+        <button class="btn btn-primary btn-sm" id="btn-open">打开棋谱</button>
+        <button class="btn btn-success btn-sm" id="btn-save">保存棋谱</button>
+        <button class="btn btn-secondary btn-sm" id="btn-clear">清空棋盘</button>
+      </div>
+    </div>
+
+    <!-- Row 7: Progress -->
+    <div class="ctrl-group">
+      <div class="progress-row">
+        <input type="range" id="progress-bar" min="0" value="0" step="1">
+        <span class="move-info" id="move-info">0 / 0</span>
+      </div>
+    </div>
+
+    <!-- Row 8: Navigation -->
+    <div class="ctrl-group">
+      <div class="nav-row">
+        <button class="btn btn-secondary btn-sm" id="nav-first">|◀</button>
+        <button class="btn btn-secondary btn-sm" id="nav-prev">◀</button>
+        <button class="btn btn-secondary btn-sm" id="nav-next">▶</button>
+        <button class="btn btn-secondary btn-sm" id="nav-last">▶|</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal-overlay" class="hidden">
+  <div id="modal-card">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div id="modal-actions">
+      <button class="btn btn-secondary" id="modal-cancel">返回</button>
+      <button class="btn btn-primary" id="modal-confirm">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 1. CONSTANTS & CONFIG
+// ============================================================
+const FILL_COLORS = { B: '#111', W: '#fff' };
+const TEXT_COLORS = { B: '#fff', W: '#111' };
+const LAST_TEXT_COLOR = '#f33';
+
+// SGF letter mapping (a=0, b=1, ..., s=18)
+function colToSGF(c) { return String.fromCharCode(97 + c); }
+function rowToSGF(r) { return String.fromCharCode(97 + r); }
+function sgfToCol(l) { return l.charCodeAt(0) - 97; }
+function sgfToRow(l) { return l.charCodeAt(0) - 97; }
+
+// ============================================================
+// 1.5 STAR POINTS
+// ============================================================
+const STAR_POINTS = {
+  19: [[3,3],[3,9],[3,15],[9,3],[9,9],[9,15],[15,3],[15,9],[15,15]],
+  15: [[3,3],[3,7],[3,11],[7,3],[7,7],[7,11],[11,3],[11,7],[11,11]],
+  13: [[3,3],[3,6],[3,9],[6,3],[6,6],[6,9],[9,3],[9,6],[9,9]],
+   9: [[2,2],[2,4],[2,6],[4,2],[4,4],[4,6],[6,2],[6,4],[6,6]]
+};
+
+// ============================================================
+// 2. GAME STATE
+// ============================================================
+// moves: [{color:'B'|'W', x:col, y:row, pass:boolean}]
+const state = {
+  boardSize: 15,
+  moves: [],
+  currentIndex: -1,
+  nextColor: 'B',
+  blackName: 'Black',
+  whiteName: 'White',
+  displayMode: 'A',
+  trialOn: false,
+  trialMoves: [],
+  trialIndex: -1,
+  finished: false,
+  resultText: ''
+};
+
+// ============================================================
+// 3. DOM REFS
+// ============================================================
+const canvas = document.getElementById('board-canvas');
+const ctx = canvas.getContext('2d');
+const boardContainer = document.getElementById('board-container');
+
+const blackNameInput = document.getElementById('black-name');
+const whiteNameInput = document.getElementById('white-name');
+const sizeRadios = document.querySelectorAll('input[name="board-size"]');
+const displayRadios = document.querySelectorAll('input[name="display-mode"]');
+const trialToggle = document.getElementById('trial-toggle');
+const trialPrev = document.getElementById('trial-prev');
+const trialNext = document.getElementById('trial-next');
+const btnPass = document.getElementById('btn-pass');
+const btnUndo = document.getElementById('btn-undo');
+const btnDraw = document.getElementById('btn-draw');
+const btnOpen = document.getElementById('btn-open');
+const btnSave = document.getElementById('btn-save');
+const progressBar = document.getElementById('progress-bar');
+const moveInfo = document.getElementById('move-info');
+const navFirst = document.getElementById('nav-first');
+const navPrev = document.getElementById('nav-prev');
+const navNext = document.getElementById('nav-next');
+const navLast = document.getElementById('nav-last');
+const modalOverlay = document.getElementById('modal-overlay');
+const modalTitle = document.getElementById('modal-title');
+const modalBody = document.getElementById('modal-body');
+const modalConfirm = document.getElementById('modal-confirm');
+const modalCancel = document.getElementById('modal-cancel');
+
+// ============================================================
+// 4. BOARD COMPUTATION & GAME LOGIC
+// ============================================================
+
+function getNeighbors(x, y, size) {
+  const n = [];
+  if (x > 0) n.push([x-1, y]);
+  if (x < size-1) n.push([x+1, y]);
+  if (y > 0) n.push([x, y-1]);
+  if (y < size-1) n.push([x, y+1]);
+  return n;
+}
+
+/** Compute board state up to move index upTo (inclusive). -1 = empty. */
+function computeBoardState(moves, upTo, size) {
+  const board = Array.from({length: size}, () => Array(size).fill(null));
+  for (let i = 0; i <= upTo; i++) {
+    const m = moves[i];
+    if (!m || m.pass) continue;
+    board[m.y][m.x] = m.color;
+  }
+  return board;
+}
+
+/** Check if placing stone at (x,y) is legal. */
+function checkLegal(board, x, y) {
+  if (board[y][x] !== null) return '此位置已有棋子';
+  return null;
+}
+
+/** Check for 5-in-a-row win condition. */
+function checkWin(board, x, y, color, size) {
+  const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+  for (const [dx, dy] of dirs) {
+    let count = 1;
+    for (let i = 1; i < 5; i++) {
+      const nx = x + dx * i, ny = y + dy * i;
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) break;
+      if (board[ny][nx] !== color) break;
+      count++;
+    }
+    for (let i = 1; i < 5; i++) {
+      const nx = x - dx * i, ny = y - dy * i;
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) break;
+      if (board[ny][nx] !== color) break;
+      count++;
+    }
+    if (count >= 5) return true;
+  }
+  return false;
+}
+
+function setResult(resultStr) {
+  state.resultText = resultStr;
+  state.finished = true;
+  const existing = document.querySelector('.result-text');
+  if (existing) existing.remove();
+  const nameRow = document.querySelector('.name-row');
+  const span = document.createElement('span');
+  span.className = 'result-text';
+  span.textContent = resultStr;
+  nameRow.appendChild(span);
+  updateUI();
+  redraw();
+}
+
+/** Place a stone on the main game board. */
+function placeStone(col, row) {
+  if (state.finished) return;
+  if (state.trialOn) { handleTrialClick(col, row); return; }
+
+  // Recalculate next color based on current position (handles navigation)
+  var color = state.currentIndex < 0 ? 'B' : (state.moves[state.currentIndex].color === 'B' ? 'W' : 'B');
+  if (state.currentIndex < state.moves.length - 1) {
+    state.moves = state.moves.slice(0, state.currentIndex + 1);
+  }
+  const board = computeBoardState(state.moves, state.currentIndex, state.boardSize);
+  const err = checkLegal(board, col, row);
+  if (err) { alert(err); return; }
+
+  state.moves.push({ color, x: col, y: row, pass: false });
+  state.currentIndex = state.moves.length - 1;
+
+  // Check win
+  board[row][col] = color;
+  if (checkWin(board, col, row, color, state.boardSize)) {
+    setResult(color === 'B' ? '黑胜' : '白胜');
+    updateUI();
+    redraw();
+    return;
+  }
+
+  state.nextColor = color === 'B' ? 'W' : 'B';
+  updateUI();
+  redraw();
+}
+
+function handlePass() {
+  if (state.finished) return;
+  if (state.trialOn) {
+    state.trialMoves.push({ color: state.nextColor, pass: true });
+    state.trialIndex = state.trialMoves.length - 1;
+    state.nextColor = state.nextColor === 'B' ? 'W' : 'B';
+    updateUI(); redraw(); return;
+  }
+  if (state.currentIndex < state.moves.length - 1) {
+    state.moves = state.moves.slice(0, state.currentIndex + 1);
+  }
+  var color = state.currentIndex < 0 ? 'B' : (state.moves[state.currentIndex].color === 'B' ? 'W' : 'B');
+  state.moves.push({ color: color, pass: true });
+  state.currentIndex = state.moves.length - 1;
+  state.nextColor = color === 'B' ? 'W' : 'B';
+  updateUI(); redraw();
+}
+
+function handleUndo() {
+  if (state.finished) return;
+  if (state.trialOn) {
+    if (state.trialMoves.length === 0) return;
+    const removed = state.trialMoves.pop();
+    state.trialIndex = state.trialMoves.length - 1;
+    state.nextColor = removed.color;
+    updateUI(); redraw(); return;
+  }
+  if (state.moves.length === 0) return;
+  if (state.currentIndex < state.moves.length - 1) {
+    state.moves = state.moves.slice(0, state.currentIndex + 1);
+  }
+  const removed = state.moves.pop();
+  state.currentIndex = state.moves.length - 1;
+  state.nextColor = removed ? removed.color : 'B';
+  updateUI(); redraw();
+}
+
+function handleDraw() {
+  if (state.finished || state.moves.length === 0) return;
+  setResult('和棋');
+}
+
+// ============================================================
+// 5. TRIAL MODE
+// ============================================================
+
+function handleTrialClick(col, row) {
+  const mainBoard = computeBoardState(state.moves, state.currentIndex, state.boardSize);
+  if (mainBoard[row][col]) { alert('此位置已有棋子（主棋谱）'); return; }
+  const color = state.nextColor;
+  const board = computeBoardState(state.trialMoves, state.trialIndex, state.boardSize);
+  const err = checkLegal(board, col, row);
+  if (err) { alert(err); return; }
+  state.trialMoves.push({ color, x: col, y: row, pass: false });
+  state.trialIndex = state.trialMoves.length - 1;
+  state.nextColor = color === 'B' ? 'W' : 'B';
+  updateUI(); redraw();
+}
+
+function toggleTrialMode(enabled) {
+  state.trialOn = enabled;
+  state.trialMoves = [];
+  state.trialIndex = -1;
+  state.nextColor = state.moves.length > 0
+    ? (state.moves[state.moves.length - 1].color === 'B' ? 'W' : 'B') : 'B';
+  updateUI(); redraw();
+}
+
+function trialPrevMove() {
+  if (state.trialIndex < 0) return;
+  state.trialIndex--;
+  updateUI(); redraw();
+}
+
+function trialNextMove() {
+  if (state.trialIndex >= state.trialMoves.length - 1) return;
+  state.trialIndex++;
+  updateUI(); redraw();
+}
+
+// ============================================================
+// 6. BOARD RENDERER
+// ============================================================
+
+let BOARD_PADDING = 30;
+let CELL_SIZE = 0;
+let CANVAS_SIZE = 0;
+let DPR = 1;
+
+function resizeCanvas() {
+  const rect = boardContainer.getBoundingClientRect();
+  const containerSize = Math.min(rect.height, rect.width);
+  if (containerSize <= 0) return;
+  DPR = window.devicePixelRatio || 1;
+  const totalSize = containerSize - 4;
+  CANVAS_SIZE = totalSize;
+  canvas.width = totalSize * DPR;
+  canvas.height = totalSize * DPR;
+  canvas.style.width = totalSize + 'px';
+  canvas.style.height = totalSize + 'px';
+  BOARD_PADDING = 26 + (totalSize > 400 ? 8 : 0);
+  CELL_SIZE = (totalSize - BOARD_PADDING * 2) / (state.boardSize - 1);
+  redraw();
+}
+
+function redraw() {
+  if (!CANVAS_SIZE) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackground();
+  drawGrid();
+  drawStarPoints();
+  drawCoordinates();
+  drawStonesAndMarkers();
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#dcb35c';
+  ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+}
+
+function drawGrid() {
+  const n = state.boardSize;
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const pos = BOARD_PADDING + i * CELL_SIZE;
+    ctx.moveTo(pos, BOARD_PADDING);
+    ctx.lineTo(pos, BOARD_PADDING + (n-1) * CELL_SIZE);
+    ctx.moveTo(BOARD_PADDING, pos);
+    ctx.lineTo(BOARD_PADDING + (n-1) * CELL_SIZE, pos);
+  }
+  ctx.stroke();
+}
+
+function drawStarPoints() {
+  const pts = STAR_POINTS[state.boardSize];
+  if (!pts) {
+    // Fallback: draw center point for odd-sized boards if no star table defined
+    const n = state.boardSize;
+    if (n % 2 === 0) return;
+    const center = (n - 1) / 2;
+    const cx = BOARD_PADDING + center * CELL_SIZE;
+    const cy = BOARD_PADDING + center * CELL_SIZE;
+    const r = CELL_SIZE * 0.10;
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(r, 3), 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  const r = CELL_SIZE * 0.12;
+  ctx.fillStyle = '#333';
+  for (const [col, row] of pts) {
+    const cx = BOARD_PADDING + col * CELL_SIZE;
+    const cy = BOARD_PADDING + row * CELL_SIZE;
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(r, 3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawCoordinates() {
+  const n = state.boardSize;
+  ctx.fillStyle = '#888';
+  ctx.font = Math.max(10, Math.min(14, CELL_SIZE * 0.4)) + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const x = BOARD_PADDING + i * CELL_SIZE;
+    const y = BOARD_PADDING * 0.35;
+    ctx.fillText(String(i + 1), x, y);
+  }
+  for (let i = 0; i < n; i++) {
+    const x = BOARD_PADDING * 0.4;
+    const y = BOARD_PADDING + i * CELL_SIZE;
+    ctx.fillText(String(i + 1), x, y);
+  }
+}
+
+function drawStonesAndMarkers() {
+  const displayMoves = state.moves.slice(0, Math.max(0, state.currentIndex + 1));
+  const upTo = displayMoves.length - 1;
+  const mainBoard = computeBoardState(displayMoves, upTo, state.boardSize);
+
+  const moveMap = new Map();
+  for (let i = 0; i < displayMoves.length; i++) {
+    const m = displayMoves[i];
+    if (!m.pass) moveMap.set(m.x + ',' + m.y, i + 1);
+  }
+
+  const isLastMove = (x, y) => {
+    if (displayMoves.length === 0) return false;
+    const last = displayMoves[displayMoves.length - 1];
+    return !last.pass && last.x === x && last.y === y;
+  };
+
+  const mainMode = state.trialOn ? 'X' : state.displayMode;
+
+  for (let r = 0; r < state.boardSize; r++) {
+    for (let c = 0; c < state.boardSize; c++) {
+      const color = mainBoard[r][c];
+      if (!color) continue;
+      drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r));
+    }
+  }
+
+  if (state.trialOn && state.trialMoves.length > 0) {
+    const trialBoard = computeBoardState(state.trialMoves, state.trialIndex, state.boardSize);
+    const trialMap = new Map();
+    for (let i = 0; i <= state.trialIndex && i < state.trialMoves.length; i++) {
+      const m = state.trialMoves[i];
+      if (m && !m.pass) trialMap.set(m.x + ',' + m.y, i + 1);
+    }
+    const lastT = state.trialIndex >= 0 && state.trialMoves.length > 0
+      ? state.trialMoves[Math.min(state.trialIndex, state.trialMoves.length - 1)] : null;
+    for (let r = 0; r < state.boardSize; r++) {
+      for (let c = 0; c < state.boardSize; c++) {
+        const color = trialBoard[r][c];
+        if (!color) continue;
+        const isLast = lastT && !lastT.pass && lastT.x === c && lastT.y === r;
+        drawStone(c, r, color, 'A', trialMap, isLast);
+      }
+    }
+  }
+}
+
+function drawStone(col, row, color, mode, moveMap, isLast) {
+  const cx = BOARD_PADDING + col * CELL_SIZE;
+  const cy = BOARD_PADDING + row * CELL_SIZE;
+  const radius = CELL_SIZE * 0.44;
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = FILL_COLORS[color];
+  ctx.fill();
+  if (color === 'W') {
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (mode === 'X') return;
+
+  const moveNum = moveMap.get(col + ',' + row) || 0;
+
+  if (mode === 'C') {
+    if (isLast) drawRedTriangle(cx, cy, radius);
+    return;
+  }
+  if (mode === 'B' && !isLast) return;
+
+  if (moveNum > 0) {
+    ctx.fillStyle = isLast ? LAST_TEXT_COLOR : TEXT_COLORS[color];
+    const fontSize = Math.max(9, Math.min(16, radius * 0.85));
+    ctx.font = 'bold ' + fontSize + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(moveNum), cx, cy + 0.5);
+  }
+}
+
+function drawRedTriangle(cx, cy, radius) {
+  const s = radius * 0.55;
+  ctx.fillStyle = '#f33';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - s);
+  ctx.lineTo(cx - s * 0.866, cy + s * 0.5);
+  ctx.lineTo(cx + s * 0.866, cy + s * 0.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ============================================================
+// 7. SGF PARSER & GENERATOR
+// ============================================================
+
+function parseSGF(text) {
+  const clean = text.replace(/^\s*\(\s*;?\s*/, '').replace(/[;\s]*\)\s*$/, '').trim();
+  const tokens = clean.split(';').filter(t => t.trim());
+  const data = { blackName: '', whiteName: '', boardSize: 15, result: '', moves: [] };
+
+  let isHeader = true;
+  for (const token of tokens) {
+    const props = {};
+    const pRe = /([A-Z]{1,3})((?:\[[^\]]*\])+)/g;
+    let pm;
+    while ((pm = pRe.exec(token)) !== null) {
+      const key = pm[1];
+      const vals = [];
+      const vRe = /\[([^\]]*)\]/g;
+      let vm;
+      while ((vm = vRe.exec(pm[2])) !== null) vals.push(vm[1]);
+      props[key] = vals;
+    }
+
+    if (isHeader) {
+      isHeader = false;
+      if (props.PB) data.blackName = props.PB[0] || '';
+      if (props.PW) data.whiteName = props.PW[0] || '';
+      if (props.SZ) data.boardSize = parseInt(props.SZ[0], 10) || 15;
+      if (props.RE) data.result = props.RE[0] || '';
+      continue;
+    }
+
+    if (props.B) {
+      const c = (props.B[0] || '').toLowerCase();
+      if (c.length >= 2) {
+        data.moves.push({ color: 'B', x: c.charCodeAt(0) - 97, y: c.charCodeAt(1) - 97, pass: false });
+      } else {
+        data.moves.push({ color: 'B', pass: true });
+      }
+    } else if (props.W) {
+      const c = (props.W[0] || '').toLowerCase();
+      if (c.length >= 2) {
+        data.moves.push({ color: 'W', x: c.charCodeAt(0) - 97, y: c.charCodeAt(1) - 97, pass: false });
+      } else {
+        data.moves.push({ color: 'W', pass: true });
+      }
+    }
+  }
+
+  return data;
+}
+
+function generateSGF() {
+  let sgf = '(;GM[1]FF[4]CA[UTF-8]';
+  sgf += 'PB[' + state.blackName + ']';
+  sgf += 'PW[' + state.whiteName + ']';
+  sgf += 'SZ[' + state.boardSize + ']';
+  if (state.resultText) {
+    if (state.resultText === '和棋') {
+      sgf += 'RE[0]';
+    } else {
+      var m = state.resultText.match(/^(黑|白)胜$/);
+      if (m) {
+        var winner = m[1] === '黑' ? 'B' : 'W';
+        sgf += 'RE[' + winner + '+R]';
+      }
+    }
+  }
+  for (const mv of state.moves) {
+    if (mv.pass) {
+      sgf += ';' + mv.color + '[]';
+    } else {
+      sgf += ';' + mv.color + '[' + colToSGF(mv.x) + rowToSGF(mv.y) + ']';
+    }
+  }
+  sgf += ')';
+  return sgf;
+}
+
+// ============================================================
+// 8. MODAL HANDLERS
+// ============================================================
+
+let modalCallback = null;
+
+function openModal(title, bodyHTML, onConfirm) {
+  modalTitle.textContent = title;
+  modalBody.innerHTML = bodyHTML;
+  modalCallback = onConfirm || null;
+  modalOverlay.classList.remove('hidden');
+}
+
+function closeModal() {
+  modalOverlay.classList.add('hidden');
+  modalCallback = null;
+}
+
+modalConfirm.addEventListener('click', () => {
+  if (modalCallback) modalCallback();
+  else closeModal();
+});
+
+modalCancel.addEventListener('click', closeModal);
+
+modalOverlay.addEventListener('click', (e) => {
+  if (e.target === modalOverlay) closeModal();
+});
+
+// Open SGF dialog
+function showOpenDialog() {
+  openModal(
+    '打开棋谱',
+    '<p style="margin-bottom:6px;color:#ccc;">请粘贴 SGF 文本：</p>' +
+    '<textarea id="sgf-input" placeholder="粘贴 SGF 内容..."></textarea>',
+    () => {
+      const textarea = document.getElementById('sgf-input');
+      const sgfText = textarea.value.trim();
+      if (!sgfText) { alert('请粘贴 SGF 内容'); return; }
+      try {
+        const data = parseSGF(sgfText);
+        if (!data.moves.length && !data.blackName) {
+          alert('解析失败：未找到有效的棋谱数据');
+          return;
+        }
+        if (data.blackName) state.blackName = data.blackName;
+        if (data.whiteName) state.whiteName = data.whiteName;
+        state.boardSize = data.boardSize || 15;
+        state.moves = data.moves;
+        state.currentIndex = data.moves.length - 1;
+        state.nextColor = data.moves.length > 0
+          ? (data.moves[data.moves.length - 1].color === 'B' ? 'W' : 'B') : 'B';
+        state.finished = !!data.result;
+        if (data.result) {
+          if (data.result === '0') {
+            state.resultText = '和棋';
+          } else {
+            var re = data.result.match(/^([BW])\+R/);
+            state.resultText = re ? (re[1] === 'B' ? '黑胜' : '白胜') : data.result;
+          }
+        } else {
+          state.resultText = '';
+        }
+        state.trialMoves = [];
+        state.trialIndex = -1;
+        state.trialOn = false;
+        trialToggle.checked = false;
+
+        blackNameInput.value = state.blackName;
+        whiteNameInput.value = state.whiteName;
+        updateBoardSizeUI();
+        updateUI();
+
+        const existingResult = document.querySelector('.result-text');
+        if (existingResult) existingResult.remove();
+        if (state.resultText) {
+          const nameRow = document.querySelector('.name-row');
+          const span = document.createElement('span');
+          span.className = 'result-text';
+          span.textContent = state.resultText;
+          nameRow.appendChild(span);
+        }
+
+        closeModal();
+        resizeCanvas();
+      } catch (e) {
+        alert('解析失败：' + e.message);
+      }
+    }
+  );
+}
+
+// Save SGF dialog
+function showSaveDialog() {
+  const sgf = generateSGF();
+  openModal(
+    '保存棋谱',
+    '<p style="margin-bottom:6px;color:#ccc;">生成的 SGF：</p>' +
+    '<pre><code id="sgf-output">' + escHtml(sgf) + '</code></pre>' +
+    '<button class="btn btn-primary btn-sm" id="copy-sgf-btn" style="margin-top:6px;">复制到剪贴板</button>',
+    null
+  );
+  setTimeout(() => {
+    const copyBtn = document.getElementById('copy-sgf-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(sgf).then(() => {
+          copyBtn.textContent = '已复制!';
+          setTimeout(() => { copyBtn.textContent = '复制到剪贴板'; }, 1500);
+        }).catch(() => {
+          const output = document.getElementById('sgf-output');
+          const range = document.createRange();
+          range.selectNode(output);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          document.execCommand('copy');
+          copyBtn.textContent = '已复制!';
+          setTimeout(() => { copyBtn.textContent = '复制到剪贴板'; }, 1500);
+        });
+      });
+    }
+  }, 0);
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ============================================================
+// 9. UI UPDATE & EVENT HANDLERS
+// ============================================================
+
+function updateUI() {
+  const totalMoves = state.moves.length;
+  const currentPos = state.currentIndex + 1;
+  const displayPos = Math.max(0, currentPos);
+  progressBar.max = totalMoves;
+  progressBar.value = displayPos;
+  moveInfo.textContent = displayPos + ' / ' + totalMoves;
+
+  const atFirst = displayPos <= 0;
+  const atLast = displayPos >= totalMoves;
+  navFirst.disabled = atFirst || state.trialOn;
+  navPrev.disabled = atFirst || state.trialOn;
+  navNext.disabled = atLast || state.trialOn;
+  navLast.disabled = atLast || state.trialOn;
+
+  trialPrev.disabled = !state.trialOn || state.trialIndex < 0;
+  trialNext.disabled = !state.trialOn || state.trialIndex >= state.trialMoves.length - 1;
+}
+
+function updateBoardSizeUI() {
+  sizeRadios.forEach(r => {
+    r.checked = parseInt(r.value) === state.boardSize;
+  });
+}
+
+// Canvas click handler
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = CANVAS_SIZE / rect.width;
+  const scaleY = CANVAS_SIZE / rect.height;
+  const px = (e.clientX - rect.left) * scaleX;
+  const py = (e.clientY - rect.top) * scaleY;
+
+  const col = Math.round((px - BOARD_PADDING) / CELL_SIZE);
+  const row = Math.round((py - BOARD_PADDING) / CELL_SIZE);
+  if (col < 0 || col >= state.boardSize || row < 0 || row >= state.boardSize) return;
+
+  const ix = BOARD_PADDING + col * CELL_SIZE;
+  const iy = BOARD_PADDING + row * CELL_SIZE;
+  const dist = Math.sqrt((px - ix) ** 2 + (py - iy) ** 2);
+  if (dist > CELL_SIZE * 0.5) return;
+
+  placeStone(col, row);
+});
+
+// Board size change
+sizeRadios.forEach(radio => {
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    const newSize = parseInt(radio.value);
+    if (newSize === state.boardSize) return;
+    if (state.moves.length > 0) {
+      if (!confirm('切换棋盘大小将清空当前棋局，是否继续？')) {
+        updateBoardSizeUI();
+        return;
+      }
+    }
+    state.boardSize = newSize;
+    state.moves = [];
+    state.currentIndex = -1;
+    state.nextColor = 'B';
+    state.trialMoves = [];
+    state.trialIndex = -1;
+    state.trialOn = false;
+    trialToggle.checked = false;
+    state.finished = false;
+    state.resultText = '';
+    const existingResult = document.querySelector('.result-text');
+    if (existingResult) existingResult.remove();
+    resizeCanvas();
+    updateUI();
+  });
+});
+
+// Display mode change
+displayRadios.forEach(radio => {
+  radio.addEventListener('change', () => {
+    if (!radio.checked) return;
+    state.displayMode = radio.value;
+    redraw();
+  });
+});
+
+// Trial mode toggle
+trialToggle.addEventListener('change', () => {
+  toggleTrialMode(trialToggle.checked);
+});
+
+trialPrev.addEventListener('click', trialPrevMove);
+trialNext.addEventListener('click', trialNextMove);
+
+// Pass / Undo / Draw
+btnPass.addEventListener('click', handlePass);
+btnUndo.addEventListener('click', handleUndo);
+btnDraw.addEventListener('click', handleDraw);
+
+// Game lifecycle
+btnOpen.addEventListener('click', showOpenDialog);
+btnSave.addEventListener('click', showSaveDialog);
+
+// Clear board
+document.getElementById('btn-clear').addEventListener('click', () => {
+  if (state.moves.length === 0 && state.trialMoves.length === 0) return;
+  if (!confirm('清空棋盘将清除所有落子，是否继续？')) return;
+  state.moves = [];
+  state.currentIndex = -1;
+  state.nextColor = 'B';
+  state.trialMoves = [];
+  state.trialIndex = -1;
+  state.trialOn = false;
+  trialToggle.checked = false;
+  state.finished = false;
+  state.resultText = '';
+  const existingResult = document.querySelector('.result-text');
+  if (existingResult) existingResult.remove();
+  updateUI();
+  redraw();
+});
+
+// Progress bar
+progressBar.addEventListener('input', () => {
+  if (state.trialOn) return;
+  const val = parseInt(progressBar.value);
+  state.currentIndex = val - 1;
+  redraw();
+  updateUI();
+});
+
+// Navigation
+navFirst.addEventListener('click', () => {
+  if (state.trialOn) return;
+  state.currentIndex = -1;
+  progressBar.value = 0;
+  redraw();
+  updateUI();
+});
+
+navPrev.addEventListener('click', () => {
+  if (state.trialOn) return;
+  if (state.currentIndex >= 0) {
+    state.currentIndex--;
+    progressBar.value = state.currentIndex + 1;
+    redraw();
+    updateUI();
+  }
+});
+
+navNext.addEventListener('click', () => {
+  if (state.trialOn) return;
+  if (state.currentIndex < state.moves.length - 1) {
+    state.currentIndex++;
+    progressBar.value = state.currentIndex + 1;
+    redraw();
+    updateUI();
+  }
+});
+
+navLast.addEventListener('click', () => {
+  if (state.trialOn) return;
+  state.currentIndex = state.moves.length - 1;
+  progressBar.value = state.moves.length;
+  redraw();
+  updateUI();
+});
+
+// Name inputs
+blackNameInput.addEventListener('change', () => {
+  state.blackName = blackNameInput.value || 'Black';
+});
+whiteNameInput.addEventListener('change', () => {
+  state.whiteName = whiteNameInput.value || 'White';
+});
+
+// ============================================================
+// 10. WINDOW RESIZE HANDLER
+// ============================================================
+
+let resizeTimeout = null;
+window.addEventListener('resize', () => {
+  if (resizeTimeout) clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => { resizeCanvas(); }, 100);
+});
+
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => { resizeCanvas(); });
+  ro.observe(boardContainer);
+}
+
+// ============================================================
+// 11. INITIALIZATION
+// ============================================================
+
+function init() {
+  state.nextColor = 'B';
+  resizeCanvas();
+  updateUI();
+}
+
+init();
+</script>
+</body>
+</html>
