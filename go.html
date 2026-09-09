@@ -381,11 +381,25 @@ function computeBoardState(moves, upTo, size) {
 
 /** Compute full board including handicap stones. */
 function getBoardWithHandicap(moves, upTo, size, gameMode, handicap) {
-  const board = computeBoardState(moves, upTo, size);
+  const board = Array.from({length: size}, () => Array(size).fill(null));
   if (gameMode === '让子' && handicap > 0) {
     const ha = getHandicapStones(size, handicap);
     for (const [hx, hy] of ha) {
       if (!board[hy][hx]) board[hy][hx] = 'B';
+    }
+  }
+  for (let i = 0; i <= upTo; i++) {
+    const m = moves[i];
+    if (!m || m.pass) continue;
+    board[m.y][m.x] = m.color;
+    const opp = m.color === 'B' ? 'W' : 'B';
+    for (const [nx, ny] of getNeighbors(m.x, m.y, size)) {
+      if (board[ny][nx] === opp) {
+        const g = getStoneGroup(board, nx, ny, size);
+        if (g.liberties.length === 0) {
+          for (const [gx, gy] of g.stones) board[gy][gx] = null;
+        }
+      }
     }
   }
   return board;
