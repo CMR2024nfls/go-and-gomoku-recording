@@ -22,21 +22,21 @@ input[type="text"]:focus { outline: none; border-color: #8af; }
 .name-row { display: flex; gap: 8px; }
 .name-row > div { flex: 1; }
 .radio-group { display: flex; gap: 4px; flex-wrap: wrap; }
-.radio-group label { font-size: 12px; color: #ccc; display: flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 6px; border-radius: 4px; background: #4a4a4a; }
-.radio-group label:has(input:checked) { background: #5a7a9a; }
+.radio-group label { font-size: 12px; color: #E0E0E0; display: flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 6px; border-radius: 4px; background: #3A3F47; transition: all 0.2s; }
+.radio-group label:has(input:checked) { background: #4a7aaa; color: #fff; }
 .radio-group input[type="radio"] { accent-color: #8af; }
-.btn { padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; transition: background 0.15s; }
+.btn { padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; transition: all 0.2s; font-weight: 500; }
 .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
 .btn-primary { background: #4a7aaa; color: #fff; }
 .btn-primary:hover:not(:disabled) { background: #5a8aba; }
-.btn-danger { background: #a44; color: #fff; }
-.btn-danger:hover:not(:disabled) { background: #c55; }
-.btn-success { background: #4a8a4a; color: #fff; }
-.btn-success:hover:not(:disabled) { background: #5a9a5a; }
 .btn-secondary { background: #555; color: #ddd; }
 .btn-secondary:hover:not(:disabled) { background: #666; }
+.btn-danger { background: #a44; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #c55; }
 .btn-warning { background: #a80; color: #fff; }
 .btn-warning:hover:not(:disabled) { background: #c90; }
+
 .btn-sm { padding: 3px 8px; font-size: 11px; }
 .checkbox-row { display: flex; align-items: center; gap: 8px; }
 .checkbox-row input[type="checkbox"] { accent-color: #8af; width: 16px; height: 16px; cursor: pointer; }
@@ -102,13 +102,20 @@ input[type="text"]:focus { outline: none; border-color: #8af; }
 
     <!-- Row 4: Trial mode -->
     <div class="ctrl-group">
-      <div class="checkbox-row">
-        <input type="checkbox" id="trial-toggle">
-        <label for="trial-toggle">试下</label>
+      <div class="ctrl-row">
+        <button class="btn btn-secondary btn-sm" id="trial-toggle-btn" style="width:100%;">试下</button>
       </div>
-      <div class="ctrl-row" style="margin-top:4px;">
-        <button class="btn btn-secondary btn-sm" id="trial-prev" disabled>试下上一手</button>
-        <button class="btn btn-secondary btn-sm" id="trial-next" disabled>试下下一手</button>
+      <div id="trial-progress-nav" style="display:none; margin-top:6px;">
+        <div class="progress-row">
+          <input type="range" id="trial-progress-bar" min="0" value="0" step="1">
+          <span class="move-info" id="trial-move-info">0 / 0</span>
+        </div>
+        <div class="nav-row" style="margin-top:4px;">
+          <button class="btn btn-secondary btn-sm" id="trial-nav-first">|◀</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-prev">◀</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-next">▶</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-last">▶|</button>
+        </div>
       </div>
     </div>
 
@@ -125,8 +132,8 @@ input[type="text"]:focus { outline: none; border-color: #8af; }
       <div class="ctrl-row">
         <button class="btn btn-warning btn-sm" id="btn-draw">和棋</button>
         <button class="btn btn-primary btn-sm" id="btn-open">打开棋谱</button>
-        <button class="btn btn-success btn-sm" id="btn-save">保存棋谱</button>
-        <button class="btn btn-secondary btn-sm" id="btn-clear">清空棋盘</button>
+        <button class="btn btn-warning btn-sm" id="btn-save">保存棋谱</button>
+        <button class="btn btn-danger btn-sm" id="btn-clear">清空棋盘</button>
       </div>
     </div>
 
@@ -202,7 +209,8 @@ const state = {
   trialMoves: [],
   trialIndex: -1,
   finished: false,
-  resultText: ''
+  resultText: '',
+  winningStones: []
 };
 
 // ============================================================
@@ -216,9 +224,14 @@ const blackNameInput = document.getElementById('black-name');
 const whiteNameInput = document.getElementById('white-name');
 const sizeRadios = document.querySelectorAll('input[name="board-size"]');
 const displayRadios = document.querySelectorAll('input[name="display-mode"]');
-const trialToggle = document.getElementById('trial-toggle');
-const trialPrev = document.getElementById('trial-prev');
-const trialNext = document.getElementById('trial-next');
+const trialToggle = document.getElementById('trial-toggle-btn');
+const trialProgressPanel = document.getElementById('trial-progress-nav');
+const trialProgressBar = document.getElementById('trial-progress-bar');
+const trialMoveInfo = document.getElementById('trial-move-info');
+const trialNavFirst = document.getElementById('trial-nav-first');
+const trialNavPrev = document.getElementById('trial-nav-prev');
+const trialNavNext = document.getElementById('trial-nav-next');
+const trialNavLast = document.getElementById('trial-nav-last');
 const btnPass = document.getElementById('btn-pass');
 const btnUndo = document.getElementById('btn-undo');
 const btnDraw = document.getElementById('btn-draw');
@@ -266,31 +279,36 @@ function checkLegal(board, x, y) {
   return null;
 }
 
-/** Check for 5-in-a-row win condition. */
+/** Check for 5-in-a-row win condition. Returns array of winning stone coords, or null. */
 function checkWin(board, x, y, color, size) {
   const dirs = [[1,0],[0,1],[1,1],[1,-1]];
   for (const [dx, dy] of dirs) {
-    let count = 1;
-    for (let i = 1; i < 5; i++) {
+    const stones = [[x, y]];
+    let i = 1;
+    while (true) {
       const nx = x + dx * i, ny = y + dy * i;
       if (nx < 0 || nx >= size || ny < 0 || ny >= size) break;
       if (board[ny][nx] !== color) break;
-      count++;
+      stones.push([nx, ny]);
+      i++;
     }
-    for (let i = 1; i < 5; i++) {
+    i = 1;
+    while (true) {
       const nx = x - dx * i, ny = y - dy * i;
       if (nx < 0 || nx >= size || ny < 0 || ny >= size) break;
       if (board[ny][nx] !== color) break;
-      count++;
+      stones.unshift([nx, ny]);
+      i++;
     }
-    if (count >= 5) return true;
+    if (stones.length >= 5) return stones;
   }
-  return false;
+  return null;
 }
 
 function setResult(resultStr) {
   state.resultText = resultStr;
   state.finished = true;
+  state.winningStones = [];
   const existing = document.querySelector('.result-text');
   if (existing) existing.remove();
   const nameRow = document.querySelector('.name-row');
@@ -302,10 +320,39 @@ function setResult(resultStr) {
   redraw();
 }
 
+function announceWin(resultStr, winningStones) {
+  state.resultText = resultStr;
+  state.finished = true;
+  state.winningStones = winningStones;
+  updateUI();
+
+  const observer = new MutationObserver(() => {
+    if (modalOverlay.classList.contains('hidden')) {
+      observer.disconnect();
+      const existing = document.querySelector('.result-text');
+      if (existing) existing.remove();
+      const nameRow = document.querySelector('.name-row');
+      const span = document.createElement('span');
+      span.className = 'result-text';
+      span.textContent = resultStr;
+      nameRow.appendChild(span);
+      updateUI();
+      redraw();
+    }
+  });
+  observer.observe(modalOverlay, { attributes: true, attributeFilter: ['class'] });
+
+  openModal(
+    '对局结束',
+    '<p style="font-size:15px;color:#fc6;font-weight:bold;text-align:center;padding:24px 0;">' + escHtml(resultStr) + '</p>',
+    null
+  );
+}
+
 /** Place a stone on the main game board. */
 function placeStone(col, row) {
-  if (state.finished) return;
   if (state.trialOn) { handleTrialClick(col, row); return; }
+  if (state.finished) return;
 
   // Recalculate next color based on current position (handles navigation)
   var color = state.currentIndex < 0 ? 'B' : (state.moves[state.currentIndex].color === 'B' ? 'W' : 'B');
@@ -321,10 +368,9 @@ function placeStone(col, row) {
 
   // Check win
   board[row][col] = color;
-  if (checkWin(board, col, row, color, state.boardSize)) {
-    setResult(color === 'B' ? '黑胜' : '白胜');
-    updateUI();
-    redraw();
+  const winningStones = checkWin(board, col, row, color, state.boardSize);
+  if (winningStones) {
+    announceWin(color === 'B' ? '黑胜' : '白胜', winningStones);
     return;
   }
 
@@ -334,13 +380,13 @@ function placeStone(col, row) {
 }
 
 function handlePass() {
-  if (state.finished) return;
   if (state.trialOn) {
     state.trialMoves.push({ color: state.nextColor, pass: true });
     state.trialIndex = state.trialMoves.length - 1;
     state.nextColor = state.nextColor === 'B' ? 'W' : 'B';
     updateUI(); redraw(); return;
   }
+  if (state.finished) return;
   if (state.currentIndex < state.moves.length - 1) {
     state.moves = state.moves.slice(0, state.currentIndex + 1);
   }
@@ -352,7 +398,6 @@ function handlePass() {
 }
 
 function handleUndo() {
-  if (state.finished) return;
   if (state.trialOn) {
     if (state.trialMoves.length === 0) return;
     const removed = state.trialMoves.pop();
@@ -360,6 +405,7 @@ function handleUndo() {
     state.nextColor = removed.color;
     updateUI(); redraw(); return;
   }
+  if (state.finished) return;
   if (state.moves.length === 0) return;
   if (state.currentIndex < state.moves.length - 1) {
     state.moves = state.moves.slice(0, state.currentIndex + 1);
@@ -396,21 +442,13 @@ function toggleTrialMode(enabled) {
   state.trialOn = enabled;
   state.trialMoves = [];
   state.trialIndex = -1;
-  state.nextColor = state.moves.length > 0
-    ? (state.moves[state.moves.length - 1].color === 'B' ? 'W' : 'B') : 'B';
+  state.nextColor = getNextColorFromMainGame();
   updateUI(); redraw();
 }
 
-function trialPrevMove() {
-  if (state.trialIndex < 0) return;
-  state.trialIndex--;
-  updateUI(); redraw();
-}
-
-function trialNextMove() {
-  if (state.trialIndex >= state.trialMoves.length - 1) return;
-  state.trialIndex++;
-  updateUI(); redraw();
+function getNextColorFromMainGame() {
+  if (state.moves.length === 0) return 'B';
+  return state.moves[state.moves.length - 1].color === 'B' ? 'W' : 'B';
 }
 
 // ============================================================
@@ -536,7 +574,7 @@ function drawStonesAndMarkers() {
     for (let c = 0; c < state.boardSize; c++) {
       const color = mainBoard[r][c];
       if (!color) continue;
-      drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r));
+      drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r), false);
     }
   }
 
@@ -554,20 +592,23 @@ function drawStonesAndMarkers() {
         const color = trialBoard[r][c];
         if (!color) continue;
         const isLast = lastT && !lastT.pass && lastT.x === c && lastT.y === r;
-        drawStone(c, r, color, 'A', trialMap, isLast);
+        drawStone(c, r, color, 'A', trialMap, isLast, true);
       }
     }
   }
 }
 
-function drawStone(col, row, color, mode, moveMap, isLast) {
+function drawStone(col, row, color, mode, moveMap, isLast, isTrial) {
   const cx = BOARD_PADDING + col * CELL_SIZE;
   const cy = BOARD_PADDING + row * CELL_SIZE;
   const radius = CELL_SIZE * 0.44;
 
+  const isWinning = !isTrial && state.winningStones.some(([wx, wy]) => wx === col && wy === row);
+  const fillColor = isWinning ? '#f33' : FILL_COLORS[color];
+
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = FILL_COLORS[color];
+  ctx.fillStyle = fillColor;
   ctx.fill();
   if (color === 'W') {
     ctx.strokeStyle = '#111';
@@ -586,7 +627,7 @@ function drawStone(col, row, color, mode, moveMap, isLast) {
   if (mode === 'B' && !isLast) return;
 
   if (moveNum > 0) {
-    ctx.fillStyle = isLast ? LAST_TEXT_COLOR : TEXT_COLORS[color];
+    ctx.fillStyle = isWinning ? '#fff' : (isLast ? LAST_TEXT_COLOR : TEXT_COLORS[color]);
     const fontSize = Math.max(9, Math.min(16, radius * 0.85));
     ctx.font = 'bold ' + fontSize + 'px sans-serif';
     ctx.textAlign = 'center';
@@ -751,7 +792,7 @@ function showOpenDialog() {
         state.trialMoves = [];
         state.trialIndex = -1;
         state.trialOn = false;
-        trialToggle.checked = false;
+        state.winningStones = [];
 
         blackNameInput.value = state.blackName;
         whiteNameInput.value = state.whiteName;
@@ -834,8 +875,29 @@ function updateUI() {
   navNext.disabled = atLast || state.trialOn;
   navLast.disabled = atLast || state.trialOn;
 
-  trialPrev.disabled = !state.trialOn || state.trialIndex < 0;
-  trialNext.disabled = !state.trialOn || state.trialIndex >= state.trialMoves.length - 1;
+  if (state.trialOn) {
+    trialToggle.classList.remove('btn-secondary');
+    trialToggle.classList.add('btn-primary');
+  } else {
+    trialToggle.classList.remove('btn-primary');
+    trialToggle.classList.add('btn-secondary');
+  }
+
+  if (trialProgressPanel) trialProgressPanel.style.display = state.trialOn ? 'block' : 'none';
+  if (state.trialOn) {
+    const totalTrial = state.trialMoves.length;
+    const trialPos = state.trialIndex + 1;
+    const trialDisplay = Math.max(0, trialPos);
+    trialProgressBar.max = totalTrial;
+    trialProgressBar.value = trialDisplay;
+    trialMoveInfo.textContent = trialDisplay + ' / ' + totalTrial;
+    const trialAtFirst = trialDisplay <= 0;
+    const trialAtLast = trialDisplay >= totalTrial;
+    trialNavFirst.disabled = trialAtFirst;
+    trialNavPrev.disabled = trialAtFirst;
+    trialNavNext.disabled = trialAtLast;
+    trialNavLast.disabled = trialAtLast;
+  }
 }
 
 function updateBoardSizeUI() {
@@ -883,9 +945,9 @@ sizeRadios.forEach(radio => {
     state.trialMoves = [];
     state.trialIndex = -1;
     state.trialOn = false;
-    trialToggle.checked = false;
     state.finished = false;
     state.resultText = '';
+    state.winningStones = [];
     const existingResult = document.querySelector('.result-text');
     if (existingResult) existingResult.remove();
     resizeCanvas();
@@ -903,12 +965,49 @@ displayRadios.forEach(radio => {
 });
 
 // Trial mode toggle
-trialToggle.addEventListener('change', () => {
-  toggleTrialMode(trialToggle.checked);
+trialToggle.addEventListener('click', () => {
+  toggleTrialMode(!state.trialOn);
 });
 
-trialPrev.addEventListener('click', trialPrevMove);
-trialNext.addEventListener('click', trialNextMove);
+// Trial progress + nav handlers
+trialProgressBar.addEventListener('input', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = parseInt(trialProgressBar.value) - 1;
+  redraw();
+  updateUI();
+});
+
+trialNavFirst.addEventListener('click', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = -1;
+  trialProgressBar.value = 0;
+  redraw();
+  updateUI();
+});
+
+trialNavPrev.addEventListener('click', () => {
+  if (!state.trialOn || state.trialIndex < 0) return;
+  state.trialIndex--;
+  trialProgressBar.value = state.trialIndex + 1;
+  redraw();
+  updateUI();
+});
+
+trialNavNext.addEventListener('click', () => {
+  if (!state.trialOn || state.trialIndex >= state.trialMoves.length - 1) return;
+  state.trialIndex++;
+  trialProgressBar.value = state.trialIndex + 1;
+  redraw();
+  updateUI();
+});
+
+trialNavLast.addEventListener('click', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = state.trialMoves.length - 1;
+  trialProgressBar.value = state.trialMoves.length;
+  redraw();
+  updateUI();
+});
 
 // Pass / Undo / Draw
 btnPass.addEventListener('click', handlePass);
@@ -929,9 +1028,9 @@ document.getElementById('btn-clear').addEventListener('click', () => {
   state.trialMoves = [];
   state.trialIndex = -1;
   state.trialOn = false;
-  trialToggle.checked = false;
   state.finished = false;
   state.resultText = '';
+  state.winningStones = [];
   const existingResult = document.querySelector('.result-text');
   if (existingResult) existingResult.remove();
   updateUI();

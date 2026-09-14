@@ -32,21 +32,19 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
 .name-row > div { flex: 1; }
 
 .radio-group { display: flex; gap: 4px; flex-wrap: wrap; }
-.radio-group label { font-size: 12px; color: #ccc; display: flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 6px; border-radius: 4px; background: #4a4a4a; }
-.radio-group label:has(input:checked) { background: #5a7a9a; }
+.radio-group label { font-size: 12px; color: #E0E0E0; display: flex; align-items: center; gap: 3px; cursor: pointer; padding: 2px 6px; border-radius: 4px; background: #3A3F47; transition: all 0.2s; }
+.radio-group label:has(input:checked) { background: #4a7aaa; color: #fff; }
 .radio-group input[type="radio"] { accent-color: #8af; }
 
-.btn { padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; transition: background 0.15s; }
+.btn { padding: 5px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; transition: all 0.2s; font-weight: 500; }
 .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .btn-primary { background: #4a7aaa; color: #fff; }
 .btn-primary:hover:not(:disabled) { background: #5a8aba; }
-.btn-danger { background: #a44; color: #fff; }
-.btn-danger:hover:not(:disabled) { background: #c55; }
-.btn-success { background: #4a8a4a; color: #fff; }
-.btn-success:hover:not(:disabled) { background: #5a9a5a; }
 .btn-secondary { background: #555; color: #ddd; }
 .btn-secondary:hover:not(:disabled) { background: #666; }
+.btn-danger { background: #a44; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #c55; }
 .btn-warning { background: #a80; color: #fff; }
 .btn-warning:hover:not(:disabled) { background: #c90; }
 
@@ -90,6 +88,15 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
 
 /* Handicap selector */
 .ha-select { background: #505050; border: 1px solid #666; color: #e0e0e0; padding: 3px 6px; border-radius: 4px; font-size: 12px; }
+
+/* Manual counting */
+.counting-display { background: #2a3a2a; border-radius: 4px; padding: 8px 10px; margin-top: 4px; }
+.counting-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 2px 0; color: #ccc; }
+.counting-row .label { color: #aaa; }
+.counting-row .value { color: #fc6; font-weight: bold; font-family: Consolas, monospace; }
+.counting-row.total { border-top: 1px dashed #666; padding-top: 4px; margin-top: 3px; }
+.counting-row.total .value { color: #fff; font-size: 13px; }
+.counting-hint { font-size: 11px; color: #999; margin-top: 4px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -154,13 +161,20 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
 
     <!-- Row 5: Trial mode -->
     <div class="ctrl-group">
-      <div class="checkbox-row">
-        <input type="checkbox" id="trial-toggle">
-        <label for="trial-toggle">试下</label>
+      <div class="ctrl-row">
+        <button class="btn btn-secondary btn-sm" id="trial-toggle-btn" style="width:100%;">试下</button>
       </div>
-      <div class="ctrl-row" style="margin-top:4px;">
-        <button class="btn btn-secondary btn-sm" id="trial-prev" disabled>试下上一手</button>
-        <button class="btn btn-secondary btn-sm" id="trial-next" disabled>试下下一手</button>
+      <div id="trial-progress-nav" style="display:none; margin-top:6px;">
+        <div class="progress-row">
+          <input type="range" id="trial-progress-bar" min="0" value="0" step="1">
+          <span class="move-info" id="trial-move-info">0 / 0</span>
+        </div>
+        <div class="nav-row" style="margin-top:4px;">
+          <button class="btn btn-secondary btn-sm" id="trial-nav-first">|◀</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-prev">◀</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-next">▶</button>
+          <button class="btn btn-secondary btn-sm" id="trial-nav-last">▶|</button>
+        </div>
       </div>
     </div>
 
@@ -176,23 +190,53 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
     <div class="ctrl-group">
       <label>摆棋模式</label>
       <div class="ctrl-row">
-        <button class="btn btn-sm btn-placement" data-color="B" id="place-black">摆黑棋</button>
-        <button class="btn btn-sm btn-placement" data-color="W" id="place-white">摆白棋</button>
-        <button class="btn btn-sm btn-placement" data-color="alt" id="place-alt">黑白交替摆棋</button>
+        <button class="btn btn-secondary btn-sm btn-placement" data-color="B" id="place-black">摆黑棋</button>
+        <button class="btn btn-secondary btn-sm btn-placement" data-color="W" id="place-white">摆白棋</button>
+        <button class="btn btn-secondary btn-sm btn-placement" data-color="alt" id="place-alt">黑白交替摆棋</button>
       </div>
     </div>
 
     <!-- Row 8: Game lifecycle -->
     <div class="ctrl-group">
       <div class="ctrl-row">
-        <button class="btn btn-danger btn-sm" id="btn-endgame">结束对局</button>
         <button class="btn btn-primary btn-sm" id="btn-open">打开棋谱</button>
-        <button class="btn btn-success btn-sm" id="btn-save">保存棋谱</button>
-        <button class="btn btn-warning btn-sm" id="btn-clear">清空棋盘</button>
+        <button class="btn btn-warning btn-sm" id="btn-save">保存棋谱</button>
+        <button class="btn btn-danger btn-sm" id="btn-clear">清空棋盘</button>
+      </div>
+    </div>
+    
+    <!-- Row 9: Manual counting -->
+    <div class="ctrl-group">
+      <label>结束对局</label>
+      <div id="counting-entry">
+        <div class="ctrl-row">
+          <button class="btn btn-primary btn-sm" id="btn-enter-counting" style="width:100%;">进入数子模式</button>
+        </div>
+      </div>
+      <div id="counting-panel" style="display:none;">
+        <div class="counting-display">
+          <div class="counting-row"><span class="label">黑棋子数</span><span class="value" id="cnt-b-stones">0</span></div>
+          <div class="counting-row"><span class="label">黑方空地</span><span class="value" id="cnt-b-terr">0</span></div>
+          <div class="counting-row total"><span class="label">黑方合计</span><span class="value" id="cnt-b-total">0</span></div>
+          <div class="counting-row" style="margin-top:4px;"><span class="label">白棋子数</span><span class="value" id="cnt-w-stones">0</span></div>
+          <div class="counting-row"><span class="label">白方空地</span><span class="value" id="cnt-w-terr">0</span></div>
+          <div class="counting-row total"><span class="label">白方合计</span><span class="value" id="cnt-w-total">0</span></div>
+          <div class="counting-row" style="border-top:1px solid #555;padding-top:4px;margin-top:4px;"><span class="label">贴目</span><span class="value" id="cnt-komi">黑贴3.75子</span></div>
+        </div>
+        <div class="ctrl-row" style="margin-top:6px;">
+          <button class="btn btn-primary btn-sm" id="btn-confirm-count" style="flex:1;">确认</button>
+          <button class="btn btn-secondary btn-sm" id="btn-exit-counting" style="flex:1;">退出</button>
+        </div>
+        <div class="counting-hint">点击棋子切换死/活。点"确认"按当前结果判定胜负。</div>
+      </div>
+      <div class="ctrl-row" style="margin-top:8px;">
+        <button class="btn btn-warning btn-sm" id="btn-draw" style="flex:1;">和棋</button>
+        <button class="btn btn-danger btn-sm" id="btn-b-resign" style="flex:1;">黑方认输</button>
+        <button class="btn btn-danger btn-sm" id="btn-w-resign" style="flex:1;">白方认输</button>
       </div>
     </div>
 
-    <!-- Row 9: Progress -->
+    <!-- Row 10: Progress -->
     <div class="ctrl-group">
       <div class="progress-row">
         <input type="range" id="progress-bar" min="0" value="0" step="1">
@@ -200,7 +244,7 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
       </div>
     </div>
 
-    <!-- Row 10: Navigation -->
+    <!-- Row 11: Navigation -->
     <div class="ctrl-group">
       <div class="nav-row">
         <button class="btn btn-secondary btn-sm" id="nav-first">|◀</button>
@@ -208,7 +252,7 @@ input[type="number"] { background: #505050; border: 1px solid #666; color: #e0e0
         <button class="btn btn-secondary btn-sm" id="nav-next">▶</button>
         <button class="btn btn-secondary btn-sm" id="nav-last">▶|</button>
       </div>
-    </div>
+    </div>  
   </div>
 </div>
 
@@ -278,7 +322,9 @@ const state = {
   placementMode: null,
   placementStones: [],
   finished: false,
-  resultText: ''
+  resultText: '',
+  countingMode: false,
+  removedStones: new Set()
 };
 
 // ============================================================
@@ -296,12 +342,16 @@ const modeRadios = document.querySelectorAll('input[name="game-mode"]');
 const handicapOpts = document.getElementById('handicap-opts');
 const handicapSelect = document.getElementById('handicap-count');
 const displayRadios = document.querySelectorAll('input[name="display-mode"]');
-const trialToggle = document.getElementById('trial-toggle');
-const trialPrev = document.getElementById('trial-prev');
-const trialNext = document.getElementById('trial-next');
+const trialToggle = document.getElementById('trial-toggle-btn');
+const trialProgressPanel = document.getElementById('trial-progress-nav');
+const trialProgressBar = document.getElementById('trial-progress-bar');
+const trialMoveInfo = document.getElementById('trial-move-info');
+const trialNavFirst = document.getElementById('trial-nav-first');
+const trialNavPrev = document.getElementById('trial-nav-prev');
+const trialNavNext = document.getElementById('trial-nav-next');
+const trialNavLast = document.getElementById('trial-nav-last');
 const btnPass = document.getElementById('btn-pass');
 const btnUndo = document.getElementById('btn-undo');
-const btnEndgame = document.getElementById('btn-endgame');
 const btnOpen = document.getElementById('btn-open');
 const btnSave = document.getElementById('btn-save');
 const progressBar = document.getElementById('progress-bar');
@@ -446,9 +496,10 @@ function checkLegalOnBoard(board, x, y, color, size, prevBoardStr) {
 
 /** Place a stone on the main game board. */
 function placeStone(col, row) {
-  if (state.finished) return;
+  if (state.countingMode) { handleCountingClick(col, row); return; }
   if (state.placementMode) { handlePlacementClick(col, row); return; }
   if (state.trialOn) { handleTrialClick(col, row); return; }
+  if (state.finished) return;
 
   if (state.placementStones.some(p => p.x === col && p.y === row)) {
     alert('此位置已有摆棋棋子'); return;
@@ -474,13 +525,14 @@ function placeStone(col, row) {
 }
 
 function handlePass() {
-  if (state.finished || state.placementMode) return;
+  if (state.placementMode) return;
   if (state.trialOn) {
     state.trialMoves.push({ color: state.nextColor, pass: true });
     state.trialIndex = state.trialMoves.length - 1;
     state.nextColor = state.nextColor === 'B' ? 'W' : 'B';
     updateUI(); redraw(); return;
   }
+  if (state.finished) return;
   if (state.currentIndex < state.moves.length - 1) {
     state.moves = state.moves.slice(0, state.currentIndex + 1);
     state.nextColor = state.currentIndex < 0
@@ -494,7 +546,6 @@ function handlePass() {
 }
 
 function handleUndo() {
-  if (state.finished) return;
   if (state.trialOn) {
     if (state.trialMoves.length === 0) return;
     const removed = state.trialMoves.pop();
@@ -502,6 +553,7 @@ function handleUndo() {
     state.nextColor = removed.color;
     updateUI(); redraw(); return;
   }
+  if (state.finished) return;
   if (state.moves.length === 0) return;
   if (state.currentIndex < state.moves.length - 1) {
     state.moves = state.moves.slice(0, state.currentIndex + 1);
@@ -625,8 +677,14 @@ function drawStonesAndMarkers() {
 
   for (let r = 0; r < state.boardSize; r++) {
     for (let c = 0; c < state.boardSize; c++) {
+      const key = c + ',' + r;
       const color = mainBoard[r][c];
       if (!color) continue;
+      if (state.countingMode && state.removedStones.has(key)) {
+        drawStoneGhost(c, r, color);
+        drawRemovedMarker(c, r);
+        continue;
+      }
       drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r));
     }
   }
@@ -725,9 +783,162 @@ function drawRedTriangle(cx, cy, radius) {
   ctx.fill();
 }
 
+function drawRemovedMarker(col, row) {
+  const cx = BOARD_PADDING + col * CELL_SIZE;
+  const cy = BOARD_PADDING + row * CELL_SIZE;
+  const r = CELL_SIZE * 0.38;
+  ctx.strokeStyle = '#e44';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy - r);
+  ctx.lineTo(cx + r, cy + r);
+  ctx.moveTo(cx + r, cy - r);
+  ctx.lineTo(cx - r, cy + r);
+  ctx.stroke();
+}
+
+function drawStoneGhost(col, row, color) {
+  const cx = BOARD_PADDING + col * CELL_SIZE;
+  const cy = BOARD_PADDING + row * CELL_SIZE;
+  const radius = CELL_SIZE * 0.44;
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = FILL_COLORS[color];
+  ctx.fill();
+  if (color === 'W') {
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ============================================================
-// 7. TRIAL MODE
+// 6.5 MANUAL COUNTING MODE
 // ============================================================
+
+function enterCountingMode() {
+  state.countingMode = true;
+  state.removedStones = new Set();
+  // Exit any conflicting mode
+  if (state.placementMode) { state.placementMode = null; }
+  if (state.trialOn) {
+    state.trialOn = false;
+    state.trialMoves = [];
+    state.trialIndex = -1;
+  }
+  document.getElementById('counting-entry').style.display = 'none';
+  document.getElementById('counting-panel').style.display = 'block';
+  updateCountingDisplay();
+  updateUI();
+  redraw();
+}
+
+function exitCountingMode() {
+  state.countingMode = false;
+  state.removedStones = new Set();
+  document.getElementById('counting-entry').style.display = 'block';
+  document.getElementById('counting-panel').style.display = 'none';
+  updateUI();
+  redraw();
+}
+
+function handleCountingClick(col, row) {
+  const board = getBoardWithHandicap(state.moves, state.currentIndex, state.boardSize, state.gameMode, state.handicap);
+  if (!board[row][col]) return;
+  const key = col + ',' + row;
+  if (state.removedStones.has(key)) state.removedStones.delete(key);
+  else state.removedStones.add(key);
+  updateCountingDisplay();
+  redraw();
+}
+
+function getCountingBoard() {
+  const board = getBoardWithHandicap(state.moves, state.currentIndex, state.boardSize, state.gameMode, state.handicap);
+  for (const key of state.removedStones) {
+    const [x, y] = key.split(',').map(Number);
+    board[y][x] = null;
+  }
+  return board;
+}
+
+function computeScore() {
+  const board = getCountingBoard();
+  const size = state.boardSize;
+  let blackStones = 0, whiteStones = 0;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (board[r][c] === 'B') blackStones++;
+      else if (board[r][c] === 'W') whiteStones++;
+    }
+  }
+
+  const visited = Array.from({ length: size }, () => Array(size).fill(false));
+  let blackTerr = 0, whiteTerr = 0, neutral = 0;
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (board[r][c] !== null || visited[r][c]) continue;
+      const region = [];
+      const borders = new Set();
+      const stack = [[c, r]];
+      while (stack.length) {
+        const [cx, cy] = stack.pop();
+        if (cx < 0 || cx >= size || cy < 0 || cy >= size) continue;
+        if (visited[cy][cx]) continue;
+        if (board[cy][cx] !== null) {
+          borders.add(board[cy][cx]);
+          continue;
+        }
+        visited[cy][cx] = true;
+        region.push([cx, cy]);
+        stack.push([cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]);
+      }
+      if (borders.size === 1) {
+        if (borders.has('B')) blackTerr += region.length;
+        else whiteTerr += region.length;
+      } else {
+        neutral += region.length;
+      }
+    }
+  }
+
+  return { blackStones, whiteStones, blackTerr, whiteTerr, neutral };
+}
+
+function updateCountingDisplay() {
+  if (!state.countingMode) return;
+  const s = computeScore();
+  const komi = getKomi();
+  document.getElementById('cnt-b-stones').textContent = s.blackStones;
+  document.getElementById('cnt-b-terr').textContent = s.blackTerr;
+  document.getElementById('cnt-b-total').textContent = s.blackStones + s.blackTerr;
+  document.getElementById('cnt-w-stones').textContent = s.whiteStones;
+  document.getElementById('cnt-w-terr').textContent = s.whiteTerr;
+  document.getElementById('cnt-w-total').textContent = s.whiteStones + s.whiteTerr;
+  document.getElementById('cnt-komi').textContent = '黑贴' + komi.toFixed(2) + '子';
+}
+
+function confirmCounting() {
+  const s = computeScore();
+  const komi = getKomi();
+  const blackTotal = s.blackStones + s.blackTerr;
+  const whiteTotal = s.whiteStones + s.whiteTerr;
+  const blackNet = blackTotal - komi;
+  let resultStr;
+  if (blackNet > whiteTotal) {
+    resultStr = '黑胜 ' + (blackNet - whiteTotal).toFixed(2) + ' 子';
+  } else if (whiteTotal > blackNet) {
+    resultStr = '白胜 ' + (whiteTotal - blackNet).toFixed(2) + ' 子';
+  } else {
+    resultStr = '和棋';
+  }
+  setResult(resultStr);
+  exitCountingMode();
+}
 
 function handleTrialClick(col, row) {
   const mainBoard = getBoardWithHandicap(state.moves, state.currentIndex, state.boardSize, state.gameMode, state.handicap);
@@ -763,20 +974,6 @@ function getNextColorFromMainGame() {
     return 'B';
   }
   return state.moves[state.moves.length - 1].color === 'B' ? 'W' : 'B';
-}
-
-function trialPrevMove() {
-  if (state.trialIndex < 0) return;
-  state.trialIndex--;
-  updateUI();
-  redraw();
-}
-
-function trialNextMove() {
-  if (state.trialIndex >= state.trialMoves.length - 1) return;
-  state.trialIndex++;
-  updateUI();
-  redraw();
 }
 
 // ============================================================
@@ -978,48 +1175,7 @@ function setResult(resultStr) {
   redraw();
 }
 
-// Endgame dialog
-function showEndgameDialog() {
-  const komi = getKomi();
-  const half = 180.5 + komi;
-  const bodyHTML =
-    '<p style="margin-bottom:6px;color:#ccc;">黑贴 ' + komi.toFixed(2) + ' 子，和棋 ' + half.toFixed(2) + ' 子</p>' +
-    '<p style="margin-bottom:8px;color:#ccc;">请输入黑棋子数：</p>' +
-    '<input type="number" id="endgame-input" value="0" step="0.5" min="0" max="361" style="width:100%;">' +
-    '<div style="display:flex;gap:6px;margin-top:8px;">' +
-      '<button class="btn btn-secondary btn-sm" id="endgame-draw" style="flex:1;">和棋</button>' +
-      '<button class="btn btn-secondary btn-sm" id="endgame-b-resign" style="flex:1;">黑方认输</button>' +
-      '<button class="btn btn-secondary btn-sm" id="endgame-w-resign" style="flex:1;">白方认输</button>' +
-    '</div>';
-
-  openModal('结束对局', bodyHTML, function() {
-    const input = document.getElementById('endgame-input');
-    const blackStones = parseFloat(input.value);
-    if (isNaN(blackStones) || blackStones < 0) {
-      alert('请输入有效数字');
-      return;
-    }
-    var diff = blackStones - half;
-    var resultStr;
-    if (diff > 0) {
-      resultStr = '黑胜 ' + diff.toFixed(2) + ' 子';
-    } else if (diff < 0) {
-      resultStr = '白胜 ' + (-diff).toFixed(2) + ' 子';
-    } else {
-      resultStr = '和棋';
-    }
-    setResult(resultStr);
-  });
-
-  setTimeout(function() {
-    const drawBtn = document.getElementById('endgame-draw');
-    const bResBtn = document.getElementById('endgame-b-resign');
-    const wResBtn = document.getElementById('endgame-w-resign');
-    if (drawBtn) drawBtn.addEventListener('click', function() { setResult('和棋'); });
-    if (bResBtn) bResBtn.addEventListener('click', function() { setResult('白胜'); });
-    if (wResBtn) wResBtn.addEventListener('click', function() { setResult('黑胜'); });
-  }, 0);
-}
+// Endgame dialog (removed; resign buttons now live in counting panel)
 
 // Open SGF dialog
 function showOpenDialog() {
@@ -1079,7 +1235,12 @@ function showOpenDialog() {
         state.trialMoves = [];
         state.trialIndex = -1;
         state.trialOn = false;
-        trialToggle.checked = false;
+        state.countingMode = false;
+        state.removedStones = new Set();
+        const countingEntry2 = document.getElementById('counting-entry');
+        const countingPanel2 = document.getElementById('counting-panel');
+        if (countingEntry2) countingEntry2.style.display = 'block';
+        if (countingPanel2) countingPanel2.style.display = 'none';
 
         // Update names in UI
         blackNameInput.value = state.blackName;
@@ -1169,18 +1330,40 @@ function updateUI() {
   navLast.disabled = atLast || state.trialOn || !!state.placementMode;
 
   // Update trial buttons
-  trialPrev.disabled = !state.trialOn || state.trialIndex < 0;
-  trialNext.disabled = !state.trialOn || state.trialIndex >= state.trialMoves.length - 1;
+  if (state.trialOn) {
+    trialToggle.classList.remove('btn-secondary');
+    trialToggle.classList.add('btn-primary');
+  } else {
+    trialToggle.classList.remove('btn-primary');
+    trialToggle.classList.add('btn-secondary');
+  }
+
+  // Trial progress + nav (visible only in trial mode)
+  if (trialProgressPanel) trialProgressPanel.style.display = state.trialOn ? 'block' : 'none';
+  if (state.trialOn) {
+    const totalTrial = state.trialMoves.length;
+    const trialPos = state.trialIndex + 1;
+    const trialDisplay = Math.max(0, trialPos);
+    trialProgressBar.max = totalTrial;
+    trialProgressBar.value = trialDisplay;
+    trialMoveInfo.textContent = trialDisplay + ' / ' + totalTrial;
+    const trialAtFirst = trialDisplay <= 0;
+    const trialAtLast = trialDisplay >= totalTrial;
+    trialNavFirst.disabled = trialAtFirst;
+    trialNavPrev.disabled = trialAtFirst;
+    trialNavNext.disabled = trialAtLast;
+    trialNavLast.disabled = trialAtLast;
+  }
 
   // Update placement buttons
   placementBtns.forEach(btn => {
     const mode = btn.dataset.color;
     if (mode === state.placementMode) {
-      btn.style.background = '#5a7a9a';
-      btn.style.color = '#fff';
+      btn.classList.add('btn-primary');
+      btn.classList.remove('btn-secondary');
     } else {
-      btn.style.background = '#555';
-      btn.style.color = '#ddd';
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-secondary');
     }
   });
 }
@@ -1237,7 +1420,6 @@ sizeRadios.forEach(radio => {
     state.trialMoves = [];
     state.trialIndex = -1;
     state.trialOn = false;
-    trialToggle.checked = false;
     state.finished = false;
     state.resultText = '';
     const existingResult = document.querySelector('.result-text');
@@ -1298,31 +1480,82 @@ displayRadios.forEach(radio => {
   });
 });
 
-// Trial mode toggle
-trialToggle.addEventListener('change', () => {
-  toggleTrialMode(trialToggle.checked);
+// Trial mode toggle (long button)
+trialToggle.addEventListener('click', () => {
+  if (state.countingMode) return;
+  toggleTrialMode(!state.trialOn);
 });
 
-trialPrev.addEventListener('click', trialPrevMove);
-trialNext.addEventListener('click', trialNextMove);
+// Trial progress + nav handlers
+trialProgressBar.addEventListener('input', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = parseInt(trialProgressBar.value) - 1;
+  redraw();
+  updateUI();
+});
+
+trialNavFirst.addEventListener('click', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = -1;
+  trialProgressBar.value = 0;
+  redraw();
+  updateUI();
+});
+
+trialNavPrev.addEventListener('click', () => {
+  if (!state.trialOn || state.trialIndex < 0) return;
+  state.trialIndex--;
+  trialProgressBar.value = state.trialIndex + 1;
+  redraw();
+  updateUI();
+});
+
+trialNavNext.addEventListener('click', () => {
+  if (!state.trialOn || state.trialIndex >= state.trialMoves.length - 1) return;
+  state.trialIndex++;
+  trialProgressBar.value = state.trialIndex + 1;
+  redraw();
+  updateUI();
+});
+
+trialNavLast.addEventListener('click', () => {
+  if (!state.trialOn) return;
+  state.trialIndex = state.trialMoves.length - 1;
+  trialProgressBar.value = state.trialMoves.length;
+  redraw();
+  updateUI();
+});
 
 // Pass / Undo
-btnPass.addEventListener('click', handlePass);
-btnUndo.addEventListener('click', handleUndo);
+btnPass.addEventListener('click', () => {
+  if (state.countingMode) return;
+  handlePass();
+});
+btnUndo.addEventListener('click', () => {
+  if (state.countingMode) return;
+  handleUndo();
+});
 
 // Placement buttons
 placementBtns.forEach(btn => {
   btn.addEventListener('click', () => {
-    if (state.finished) return;
+    if (state.finished || state.countingMode) return;
     setPlacementMode(btn.dataset.color);
     updateUI();
   });
 });
 
 // Game lifecycle
-btnEndgame.addEventListener('click', showEndgameDialog);
 btnOpen.addEventListener('click', showOpenDialog);
 btnSave.addEventListener('click', showSaveDialog);
+
+// Manual counting
+document.getElementById('btn-enter-counting').addEventListener('click', enterCountingMode);
+document.getElementById('btn-confirm-count').addEventListener('click', confirmCounting);
+document.getElementById('btn-exit-counting').addEventListener('click', exitCountingMode);
+document.getElementById('btn-draw').addEventListener('click', () => { setResult('和棋'); exitCountingMode(); });
+document.getElementById('btn-b-resign').addEventListener('click', () => { setResult('白胜'); exitCountingMode(); });
+document.getElementById('btn-w-resign').addEventListener('click', () => { setResult('黑胜'); exitCountingMode(); });
 
 // Clear board
 document.getElementById('btn-clear').addEventListener('click', () => {
@@ -1336,9 +1569,14 @@ document.getElementById('btn-clear').addEventListener('click', () => {
   state.trialMoves = [];
   state.trialIndex = -1;
   state.trialOn = false;
-  trialToggle.checked = false;
   state.finished = false;
   state.resultText = '';
+  state.countingMode = false;
+  state.removedStones = new Set();
+  const countingEntry = document.getElementById('counting-entry');
+  const countingPanel = document.getElementById('counting-panel');
+  if (countingEntry) countingEntry.style.display = 'block';
+  if (countingPanel) countingPanel.style.display = 'none';
   const existingResult = document.querySelector('.result-text');
   if (existingResult) existingResult.remove();
   updateUI();
@@ -1347,7 +1585,7 @@ document.getElementById('btn-clear').addEventListener('click', () => {
 
 // Progress bar
 progressBar.addEventListener('input', () => {
-  if (state.trialOn || state.placementMode) return;
+  if (state.trialOn || state.placementMode || state.countingMode) return;
   const val = parseInt(progressBar.value);
   state.currentIndex = val - 1; // progress is 1-based, index is 0-based
   redraw();
@@ -1356,7 +1594,7 @@ progressBar.addEventListener('input', () => {
 
 // Navigation
 navFirst.addEventListener('click', () => {
-  if (state.trialOn || state.placementMode) return;
+  if (state.trialOn || state.placementMode || state.countingMode) return;
   state.currentIndex = -1;
   progressBar.value = 0;
   redraw();
@@ -1364,7 +1602,7 @@ navFirst.addEventListener('click', () => {
 });
 
 navPrev.addEventListener('click', () => {
-  if (state.trialOn || state.placementMode) return;
+  if (state.trialOn || state.placementMode || state.countingMode) return;
   if (state.currentIndex >= 0) {
     state.currentIndex--;
     progressBar.value = state.currentIndex + 1;
@@ -1374,7 +1612,7 @@ navPrev.addEventListener('click', () => {
 });
 
 navNext.addEventListener('click', () => {
-  if (state.trialOn || state.placementMode) return;
+  if (state.trialOn || state.placementMode || state.countingMode) return;
   if (state.currentIndex < state.moves.length - 1) {
     state.currentIndex++;
     progressBar.value = state.currentIndex + 1;
@@ -1384,7 +1622,7 @@ navNext.addEventListener('click', () => {
 });
 
 navLast.addEventListener('click', () => {
-  if (state.trialOn || state.placementMode) return;
+  if (state.trialOn || state.placementMode || state.countingMode) return;
   state.currentIndex = state.moves.length - 1;
   progressBar.value = state.moves.length;
   redraw();
