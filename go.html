@@ -429,6 +429,26 @@ function computeBoardState(moves, upTo, size) {
   return board;
 }
 
+/** Overlay trial moves on top of a main board, with captures applied per move. */
+function mergeMainAndTrial(mainBoard, trialMoves, upTo, size) {
+  const board = mainBoard.map(r => [...r]);
+  for (let i = 0; i <= upTo; i++) {
+    const m = trialMoves[i];
+    if (!m || m.pass) continue;
+    board[m.y][m.x] = m.color;
+    const opp = m.color === 'B' ? 'W' : 'B';
+    for (const [nx, ny] of getNeighbors(m.x, m.y, size)) {
+      if (board[ny][nx] === opp) {
+        const g = getStoneGroup(board, nx, ny, size);
+        if (g.liberties.length === 0) {
+          for (const [gx, gy] of g.stones) board[gy][gx] = null;
+        }
+      }
+    }
+  }
+  return board;
+}
+
 /** Compute full board including handicap stones. */
 function getBoardWithHandicap(moves, upTo, size, gameMode, handicap) {
   const board = Array.from({length: size}, () => Array(size).fill(null));
@@ -527,6 +547,12 @@ function placeStone(col, row) {
 function handlePass() {
   if (state.placementMode) return;
   if (state.trialOn) {
+    if (state.trialIndex < state.trialMoves.length - 1) {
+      state.trialMoves = state.trialMoves.slice(0, state.trialIndex + 1);
+      state.nextColor = state.trialIndex < 0
+        ? getNextColorFromMainGame()
+        : (state.trialMoves[state.trialIndex].color === 'B' ? 'W' : 'B');
+    }
     state.trialMoves.push({ color: state.nextColor, pass: true });
     state.trialIndex = state.trialMoves.length - 1;
     state.nextColor = state.nextColor === 'B' ? 'W' : 'B';
@@ -675,36 +701,38 @@ function drawStonesAndMarkers() {
   // Main game display mode: 'X' = no numbers (used during trial mode)
   const mainMode = state.trialOn ? 'X' : state.displayMode;
 
+  // Build trial info; in trial mode we render the merged (main + trial) board
+  // so that captures of opponent main-board stones are reflected visually.
+  let renderBoard = mainBoard;
+  let trialMap = null;
+  let trialLast = null;
+  if (state.trialOn && state.trialMoves.length > 0) {
+    renderBoard = mergeMainAndTrial(mainBoard, state.trialMoves, state.trialIndex, state.boardSize);
+    trialMap = new Map();
+    for (let i = 0; i <= state.trialIndex && i < state.trialMoves.length; i++) {
+      const m = state.trialMoves[i];
+      if (m && !m.pass) trialMap.set(m.x + ',' + m.y, i + 1);
+    }
+    trialLast = state.trialIndex >= 0
+      ? state.trialMoves[Math.min(state.trialIndex, state.trialMoves.length - 1)] : null;
+  }
+
   for (let r = 0; r < state.boardSize; r++) {
     for (let c = 0; c < state.boardSize; c++) {
       const key = c + ',' + r;
-      const color = mainBoard[r][c];
+      const color = renderBoard[r][c];
       if (!color) continue;
       if (state.countingMode && state.removedStones.has(key)) {
         drawStoneGhost(c, r, color);
         drawRemovedMarker(c, r);
         continue;
       }
-      drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r));
-    }
-  }
-
-  // Trial stones overlay
-  if (state.trialOn && state.trialMoves.length > 0) {
-    const trialBoard = computeBoardState(state.trialMoves, state.trialIndex, state.boardSize);
-    const trialMap = new Map();
-    for (let i = 0; i <= state.trialIndex && i < state.trialMoves.length; i++) {
-      const m = state.trialMoves[i];
-      if (m && !m.pass) trialMap.set(m.x + ',' + m.y, i + 1);
-    }
-    const lastT = state.trialIndex >= 0 && state.trialMoves.length > 0
-      ? state.trialMoves[Math.min(state.trialIndex, state.trialMoves.length - 1)] : null;
-    for (let r = 0; r < state.boardSize; r++) {
-      for (let c = 0; c < state.boardSize; c++) {
-        const color = trialBoard[r][c];
-        if (!color) continue;
-        const isLast = lastT && !lastT.pass && lastT.x === c && lastT.y === r;
-        drawStone(c, r, color, 'A', trialMap, isLast);
+      const isTrial = trialMap && trialMap.has(key);
+      if (isTrial) {
+        const isLastT = trialLast && !trialLast.pass && trialLast.x === c && trialLast.y === r;
+        drawStone(c, r, color, 'A', trialMap, isLastT);
+      } else {
+        drawStone(c, r, color, mainMode, moveMap, isLastMove(c, r));
       }
     }
   }
@@ -942,13 +970,19 @@ function confirmCounting() {
 
 function handleTrialClick(col, row) {
   const mainBoard = getBoardWithHandicap(state.moves, state.currentIndex, state.boardSize, state.gameMode, state.handicap);
-  if (mainBoard[row][col]) {
-    alert('此位置已有棋子（主棋谱）');
-    return;
+  if (state.trialIndex < state.trialMoves.length - 1) {
+    state.trialMoves = state.trialMoves.slice(0, state.trialIndex + 1);
+    state.nextColor = state.trialIndex < 0
+      ? getNextColorFromMainGame()
+      : (state.trialMoves[state.trialIndex].color === 'B' ? 'W' : 'B');
   }
   const color = state.nextColor;
-  const board = computeBoardState(state.trialMoves, state.trialIndex, state.boardSize);
-  const prevBoard = computeBoardState(state.trialMoves, state.trialIndex - 1, state.boardSize);
+  const board = mergeMainAndTrial(mainBoard, state.trialMoves, state.trialIndex, state.boardSize);
+  if (board[row][col]) {
+    alert('此位置已有棋子');
+    return;
+  }
+  const prevBoard = mergeMainAndTrial(mainBoard, state.trialMoves, state.trialIndex - 1, state.boardSize);
   const prevStr = prevBoard.map(r => r.join('')).join('|');
   const err = checkLegalOnBoard(board, col, row, color, state.boardSize, prevStr);
   if (err) { alert(err); return; }
@@ -996,7 +1030,7 @@ function handlePlacementClick(col, row) {
   const mainBoard = getBoardWithHandicap(state.moves, state.currentIndex, state.boardSize, state.gameMode, state.handicap);
   if (mainBoard[row][col]) { alert('不能摆在已有棋子的位置'); return; }
   if (state.trialOn) {
-    const tb = computeBoardState(state.trialMoves, state.trialIndex, state.boardSize);
+    const tb = mergeMainAndTrial(mainBoard, state.trialMoves, state.trialIndex, state.boardSize);
     if (tb[row][col]) { alert('不能摆在已有棋子的位置'); return; }
   }
   state.placementStones.push({ color, x: col, y: row });
